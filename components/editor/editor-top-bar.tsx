@@ -14,20 +14,26 @@ const labels: Record<SaveStatus, string> = {
 
 export function EditorTopBar({
   title,
+  editable = false,
   status,
   canShare,
   peers,
   toolbar,
   onBack,
   onShare,
+  onTitleChange,
+  onTitleBlur,
 }: {
   title: string
+  editable?: boolean
   status: SaveStatus
   canShare: boolean
   peers: { id: string; name: string; color: string }[]
   toolbar: React.ReactNode
   onBack: () => void
   onShare: () => void
+  onTitleChange?: (title: string) => void
+  onTitleBlur?: () => void
 }) {
   const busy = status === "saving" || status === "connecting" || status === "dirty"
   const calm = status === "saved"
@@ -50,7 +56,17 @@ export function EditorTopBar({
             Documents
           </button>
           <span className="text-gray-300">/</span>
-          <span className="max-w-[8rem] truncate font-medium text-gray-900 sm:max-w-[16rem]">{title}</span>
+          {editable ? (
+            <input
+              value={title}
+              aria-label="Document title"
+              onChange={(event) => onTitleChange?.(event.target.value)}
+              onBlur={onTitleBlur}
+              className="w-full max-w-[8rem] min-w-0 bg-transparent font-medium text-gray-900 outline-none sm:max-w-[16rem]"
+            />
+          ) : (
+            <span className="max-w-[8rem] truncate font-medium text-gray-900 sm:max-w-[16rem]">{title}</span>
+          )}
         </div>
       </div>
       <div className="col-span-2 flex h-11 items-center justify-center border-t border-gray-100 px-4 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:h-14 lg:border-t-0">

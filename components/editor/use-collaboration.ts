@@ -176,5 +176,5 @@ export function useCollaboration(options: {
     [ydoc, provider, collabReady, options.editable, options.documentId],
   )
 
-  return { editor, status, peers, provider }
+  return { editor, status, peers, provider, setStatus }
 }

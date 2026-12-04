@@ -85,6 +85,20 @@ function toBytes(value: unknown): Uint8Array | null {
   return null
 }
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null"
+  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`
+  const record = value as Record<string, unknown>
+  return `{${Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+    .join(",")}}`
+}
+
+function documentJsonHash(json: unknown) {
+  return createHash("sha256").update(stableStringify(json)).digest("hex")
+}
+
 async function seedFromJson(document: Y.Doc, json: unknown) {
   const fragment = document.getXmlFragment("default")
   if (fragment.length > 0 || !json) return
@@ -97,7 +111,7 @@ async function maybeSnapshot(documentName: string, document: Y.Doc, userId: stri
   const previous = lastSnapshot.get(documentName) ?? 0
   if (Date.now() - previous < SNAPSHOT_GAP_MS) return
   const json = TiptapTransformer.extensions(extensions).fromYdoc(document, "default")
-  const hash = createHash("sha256").update(JSON.stringify(json)).digest("hex")
+  const hash = documentJsonHash(json)
   const db = admin()
   const { data: current } = await db.from("documents").select("content_hash").eq("id", documentName).maybeSingle()
   if (current?.content_hash === hash) return
@@ -133,9 +147,15 @@ export function createCollaborationServer() {
     },
     async onLoadDocument({ document, documentName }) {
       const db = admin()
-      const { data } = await db.from("documents").select("yjs_state, content").eq("id", documentName).maybeSingle()
+      const { data } = await db
+        .from("documents")
+        .select("yjs_state, content, content_hash")
+        .eq("id", documentName)
+        .maybeSingle()
       const bytes = toBytes(data?.yjs_state)
-      if (bytes) {
+      const storedHash = typeof data?.content_hash === "string" ? data.content_hash : null
+      const contentIsNewer = storedHash !== null && storedHash !== documentJsonHash(data?.content)
+      if (bytes && !contentIsNewer) {
         Y.applyUpdate(document, bytes)
         return
       }
@@ -145,9 +165,9 @@ export function createCollaborationServer() {
       const db = admin()
       const state = Y.encodeStateAsUpdate(document)
       const json = TiptapTransformer.extensions(extensions).fromYdoc(document, "default")
-      const hash = createHash("sha256").update(JSON.stringify(json)).digest("hex")
+      const hash = documentJsonHash(json)
       const actor = (lastContext as AuthContext | undefined)?.userId
-      await db
+      const { error } = await db
         .from("documents")
         .update({
           yjs_state: Buffer.from(state),
@@ -155,6 +175,10 @@ export function createCollaborationServer() {
           content_hash: hash,
         })
         .eq("id", documentName)
+      if (error) {
+        console.error(JSON.stringify({ action: "onStoreDocument", documentName, message: error.message }))
+        return
+      }
       await maybeSnapshot(documentName, document, actor ?? null)
       document.broadcastStateless("stored")
     },

@@ -88,7 +88,7 @@ export async function createDocument(): Promise<ActionResult<{ id: string }>> {
 export async function renameDocument(input: {
   documentId: string
   title: string
-}): Promise<ActionResult<{ title: string; updatedAt: string }>> {
+}): Promise<ActionResult<{ title: string }>> {
   const session = await requireUser()
   if (!session) return failure("UNAUTHENTICATED", "Sign in to continue.")
 
@@ -99,18 +99,15 @@ export async function renameDocument(input: {
   if (!access) return failure("NOT_FOUND", "This document is unavailable.")
   if (!canEdit(access)) return failure("FORBIDDEN", "You cannot rename this document.")
 
-  const { data, error } = await session.supabase
+  const { error } = await session.supabase
     .from("documents")
     .update({ title: parsed.data.title })
     .eq("id", parsed.data.documentId)
-    .select("title, updated_at")
-    .maybeSingle()
 
-  if (error || !data) return failure("NOT_FOUND", "This document is unavailable.")
-  const row = data as { title: string; updated_at: string }
+  if (error) return failure("NOT_FOUND", "This document is unavailable.")
   revalidatePath("/dashboard")
   revalidatePath(`/documents/${parsed.data.documentId}`)
-  return success({ title: row.title, updatedAt: row.updated_at })
+  return success({ title: parsed.data.title })
 }
 
 export async function saveDocument(input: {
@@ -132,27 +129,27 @@ export async function saveDocument(input: {
   if (!access) return failure("NOT_FOUND", "This document is unavailable.")
   if (!canEdit(access)) return failure("FORBIDDEN", "You cannot edit this document.")
 
-  const { data, error } = await session.supabase
+  const { error, count } = await session.supabase
     .from("documents")
-    .update({
-      title: parsed.data.title,
-      content: parsed.data.content,
-      content_version: parsed.data.baseVersion + 1,
-    })
+    .update(
+      {
+        title: parsed.data.title,
+        content: parsed.data.content,
+        content_version: parsed.data.baseVersion + 1,
+      },
+      { count: "exact" },
+    )
     .eq("id", parsed.data.documentId)
     .eq("content_version", parsed.data.baseVersion)
-    .select("content_version, updated_at")
 
   if (error) return failure("VALIDATION", "The document could not be saved.")
-  const row = Array.isArray(data) ? data[0] : null
-  if (!row) return failure("CONFLICT", "This document was saved somewhere else.")
+  if (count === 0) return failure("CONFLICT", "This document was saved somewhere else.")
 
-  const saved = row as { content_version: number; updated_at: string }
   revalidatePath("/dashboard")
   revalidatePath(`/documents/${parsed.data.documentId}`)
   return success({
-    contentVersion: saved.content_version,
-    updatedAt: saved.updated_at,
+    contentVersion: parsed.data.baseVersion + 1,
+    updatedAt: new Date().toISOString(),
   })
 }
 
