@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -12,24 +13,37 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { ProfileSummary } from "@/lib/types"
 
-export function AccountMenu({ profile }: { profile: ProfileSummary }) {
+export function AccountMenu({ profile, compact = false }: { profile: ProfileSummary; compact?: boolean }) {
+  const initial = profile.displayName.slice(0, 1).toUpperCase() || "A"
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" className="h-auto w-full justify-start px-2 py-2 text-left" />
+          <Button
+            type="button"
+            variant="ghost"
+            className={compact ? "size-9 px-0" : "h-auto w-full justify-start gap-2.5 px-2 py-2 text-left"}
+          />
         }
       >
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium text-zinc-900">{profile.displayName}</span>
-          <span className="block truncate text-xs text-zinc-500">{profile.email}</span>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#18181B] text-xs font-semibold text-white">
+          {initial}
         </span>
+        {compact ? null : (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold text-[#111827]">{profile.displayName}</span>
+            <span className="block truncate text-xs text-[#6B7280]">{profile.email}</span>
+          </span>
+        )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuLabel>
-          <span className="block truncate">{profile.displayName}</span>
-          <span className="block truncate text-xs font-normal text-zinc-500">{profile.email}</span>
-        </DropdownMenuLabel>
+      <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>
+            <span className="block truncate">{profile.displayName}</span>
+            <span className="block truncate text-xs font-normal text-[#6B7280]">{profile.email}</span>
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void signOut()}>Sign out</DropdownMenuItem>
       </DropdownMenuContent>

@@ -26,11 +26,8 @@ export function EditorShell({
 }) {
   const canEdit = document.access === "owner" || document.access === "editor"
   const canShare = document.access === "owner" || (document.access === "editor" && document.editorsCanShare)
-  const canComment = document.access !== "viewer"
   const [title, setTitle] = useState(document.title)
   const [shareOpen, setShareOpen] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const [commentsOpen, setCommentsOpen] = useState(false)
   const [token, setToken] = useState<string | null>(shareToken ? JSON.stringify({ kind: "link", shareToken }) : null)
   const loadSharesRef = { current: () => {} }
   const collab = useCollaboration({
@@ -38,6 +35,7 @@ export function EditorShell({
     token,
     user,
     editable: canEdit,
+    initialContent: document.content,
   })
 
   useEffect(() => {
@@ -73,15 +71,16 @@ export function EditorShell({
       anchor = { start: Y.relativePositionToJSON(start), end: Y.relativePositionToJSON(end) }
     }
     void addComment({ documentId: document.id, body, quote, anchor })
-    setCommentsOpen(true)
   }
 
   return (
-    <div className="min-h-full bg-[#f8f9fa] text-zinc-900">
+    <div className="min-h-full bg-[#F9FAFB] text-gray-900">
       <EditorTopBar
+        title={title}
         status={collab.status}
         canShare={canShare}
         peers={collab.peers}
+        toolbar={<EditorToolbar editor={collab.editor} />}
         onBack={() => {
           window.location.href = "/dashboard"
         }}
@@ -89,26 +88,12 @@ export function EditorShell({
           setShareOpen(true)
           loadSharesRef.current()
         }}
-        onHistory={() => setHistoryOpen(true)}
       />
-      <div className="mx-auto flex w-full max-w-6xl gap-4 px-4 py-6">
-        <div className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-[816px] border border-zinc-200 bg-white">
-            <DocumentTitle title={title} editable={canEdit} onChange={setTitle} onBlur={() => undefined} />
-            <EditorToolbar editor={collab.editor} onComment={canComment ? addSelectionComment : undefined} />
-            <DocumentEditor editor={collab.editor} />
-          </div>
+      <div className="min-h-[calc(100vh-56px)] bg-[#F9FAFB] px-4 py-8">
+        <div className="mx-auto min-h-[78vh] max-w-[820px] rounded-xl border border-gray-200/80 bg-white px-6 pt-10 pb-16 shadow-[0_1px_3px_rgba(0,0,0,0.03)] sm:px-12">
+          <DocumentTitle title={title} editable={canEdit} onChange={setTitle} onBlur={() => undefined} />
+          <DocumentEditor editor={collab.editor} />
         </div>
-        {historyOpen ? (
-          <HistoryPanel
-            documentId={document.id}
-            canRestore={document.access === "owner" || document.access === "editor"}
-            onClose={() => setHistoryOpen(false)}
-          />
-        ) : null}
-        {commentsOpen ? (
-          <CommentsPanel documentId={document.id} canComment={canComment} onClose={() => setCommentsOpen(false)} />
-        ) : null}
       </div>
       {canShare ? (
         <ShareDialog

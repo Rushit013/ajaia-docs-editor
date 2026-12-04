@@ -18,6 +18,16 @@ type OwnerFields = {
   email?: string
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function isUuid(value: string) {
+  return UUID_PATTERN.test(value)
+}
+
+function missingColumn(error: { code?: string } | null | undefined) {
+  return error?.code === "42703" || error?.code === "PGRST204"
+}
+
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) return value[0] ?? null
   return value ?? null
@@ -74,11 +84,21 @@ export async function listOwnedDocuments(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<DocumentListItem[]> {
-  const { data, error } = await supabase
+  const filtered = await supabase
     .from("documents")
     .select("id, title, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name)")
     .eq("owner_id", userId)
+    .is("deleted_at", null)
     .order("updated_at", { ascending: false })
+  const result =
+    filtered.error && missingColumn(filtered.error)
+      ? await supabase
+          .from("documents")
+          .select("id, title, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name)")
+          .eq("owner_id", userId)
+          .order("updated_at", { ascending: false })
+      : filtered
+  const { data, error } = result
 
   if (error) {
     logQueryError("listOwnedDocuments", error)
@@ -99,38 +119,123 @@ export async function listOwnedDocuments(
   })
 }
 
+function asPermission(value: unknown): "editor" | "commenter" | "viewer" {
+  if (value === "editor" || value === "commenter" || value === "viewer") return value
+  return "viewer"
+}
+
+function toSharedItem(document: Record<string, unknown>, permission: unknown): DocumentListItem | null {
+  if (typeof document.id !== "string" || typeof document.title !== "string") return null
+  const owner = asOwner(document.owner)
+  return {
+    id: document.id,
+    title: document.title,
+    updatedAt: String(document.updated_at ?? ""),
+    owner: {
+      id: owner?.id ?? "",
+      displayName: owner?.display_name ?? "Owner",
+    },
+    access: asPermission(permission),
+  }
+}
+
+export async function listTrashedDocuments(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<DocumentListItem[]> {
+  if (!isUuid(userId)) return []
+  const { data, error } = await supabase
+    .from("documents")
+    .select("id, title, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name)")
+    .eq("owner_id", userId)
+    .not("deleted_at", "is", null)
+    .order("deleted_at", { ascending: false })
+  if (missingColumn(error)) return []
+  if (error) {
+    logQueryError("listTrashedDocuments", error)
+    throw error
+  }
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+    const owner = asOwner(row.owner)
+    return {
+      id: String(row.id),
+      title: String(row.title),
+      updatedAt: String(row.updated_at),
+      owner: {
+        id: owner?.id ?? userId,
+        displayName: owner?.display_name ?? "Owner",
+      },
+      access: "owner" as const,
+    }
+  })
+}
+
 export async function listSharedDocuments(
   supabase: SupabaseClient,
+  userId: string,
 ): Promise<DocumentListItem[]> {
-  const { data, error } = await supabase
+  if (!isUuid(userId)) return []
+  const embedded =
+    "document_id, permission, created_at, document:documents!document_shares_document_id_fkey(id, title, updated_at, deleted_at, owner:profiles!documents_owner_id_fkey(id, display_name))"
+  const embeddedWithoutDeleted =
+    "document_id, permission, created_at, document:documents!document_shares_document_id_fkey(id, title, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name))"
+  const first = await supabase
     .from("document_shares")
-    .select(
-      "permission, created_at, document:documents!document_shares_document_id_fkey(id, title, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name))",
-    )
+    .select(embedded)
+    .eq("shared_with_user_id", userId)
     .order("created_at", { ascending: false })
+  const result =
+    first.error && missingColumn(first.error)
+      ? await supabase
+          .from("document_shares")
+          .select(embeddedWithoutDeleted)
+          .eq("shared_with_user_id", userId)
+          .order("created_at", { ascending: false })
+      : first
+  const { data, error } = result
 
   if (error) {
     logQueryError("listSharedDocuments", error)
+    if (error.code === "22P02") return []
     throw error
   }
 
-  const items = ((data ?? []) as Array<Record<string, unknown>>).flatMap((row) => {
-    const document = one(row.document as Record<string, unknown> | Record<string, unknown>[] | null)
-    if (!document) return []
-    const owner = asOwner(document.owner)
-    const permission = row.permission === "editor" ? "editor" : "viewer"
-    return [
-      {
-        id: String(document.id),
-        title: String(document.title),
-        updatedAt: String(document.updated_at),
-        owner: {
-          id: owner?.id ?? "",
-          displayName: owner?.display_name ?? "Owner",
-        },
-        access: permission,
-      } satisfies DocumentListItem,
-    ]
+  const rows = (data ?? []) as Array<Record<string, unknown>>
+  const missingIds = rows.flatMap((row) => {
+    const embedded = one(row.document as Record<string, unknown> | Record<string, unknown>[] | null)
+    const id = row.document_id
+    if (embedded || typeof id !== "string" || !isUuid(id)) return []
+    return [id]
+  })
+  const fallback = new Map<string, Record<string, unknown>>()
+  if (missingIds.length > 0) {
+    const withDeleted = await supabase
+      .from("documents")
+      .select("id, title, updated_at, deleted_at, owner:profiles!documents_owner_id_fkey(id, display_name)")
+      .in("id", missingIds)
+    const loaded =
+      withDeleted.error && missingColumn(withDeleted.error)
+        ? await supabase
+            .from("documents")
+            .select("id, title, updated_at, owner:profiles!documents_owner_id_fkey(id, display_name)")
+            .in("id", missingIds)
+        : withDeleted
+    if (loaded.error) {
+      logQueryError("listSharedDocuments", loaded.error)
+      if (loaded.error.code === "22P02") return []
+    } else {
+      for (const document of (loaded.data ?? []) as Array<Record<string, unknown>>) {
+        fallback.set(String(document.id), document)
+      }
+    }
+  }
+
+  const items = rows.flatMap((row) => {
+    const embedded = one(row.document as Record<string, unknown> | Record<string, unknown>[] | null)
+    const document = embedded ?? fallback.get(String(row.document_id))
+    if (!document || document.deleted_at) return []
+    const item = toSharedItem(document, row.permission)
+    return item ? [item] : []
   })
 
   return items.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))

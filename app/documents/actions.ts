@@ -185,6 +185,62 @@ export async function deleteDocument(input: {
   if (!access) return failure("NOT_FOUND", "This document is unavailable.")
   if (!canDelete(access)) return failure("FORBIDDEN", "Only the owner can delete this document.")
 
+  const { error } = await session.supabase
+    .from("documents")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", parsed.data)
+  if (error) {
+    console.error(
+      JSON.stringify({
+        action: "deleteDocument",
+        code: error.code ?? null,
+        message: error.message,
+      }),
+    )
+    if (error.code === "42703" || error.code === "PGRST204") {
+      return failure(
+        "VALIDATION",
+        "Trash is not ready yet. Run supabase/migrations/0004_trash.sql in the Supabase SQL editor.",
+      )
+    }
+    return failure("VALIDATION", "The document could not be moved to Trash.")
+  }
+
+  revalidatePath("/dashboard")
+  return success({ id: parsed.data })
+}
+
+export async function restoreDocument(input: {
+  documentId: string
+}): Promise<ActionResult<{ id: string }>> {
+  const session = await requireUser()
+  if (!session) return failure("UNAUTHENTICATED", "Sign in to continue.")
+  const parsed = documentIdSchema.safeParse(input.documentId)
+  if (!parsed.success) return failure("VALIDATION", "This document is unavailable.")
+
+  const access = await getAccess(session.supabase, parsed.data)
+  if (!access) return failure("NOT_FOUND", "This document is unavailable.")
+  if (!canDelete(access)) return failure("FORBIDDEN", "Only the owner can restore this document.")
+
+  const { error } = await session.supabase.from("documents").update({ deleted_at: null }).eq("id", parsed.data)
+  if (error) return failure("VALIDATION", "The document could not be restored.")
+
+  revalidatePath("/dashboard")
+  return success({ id: parsed.data })
+}
+
+export async function permanentlyDeleteDocument(input: {
+  documentId: string
+}): Promise<ActionResult<{ id: string }>> {
+  const session = await requireUser()
+  if (!session) return failure("UNAUTHENTICATED", "Sign in to continue.")
+  const parsed = documentIdSchema.safeParse(input.documentId)
+  if (!parsed.success) return failure("VALIDATION", "This document is unavailable.")
+
+  const access = await getAccess(session.supabase, parsed.data)
+  if (!access) return failure("NOT_FOUND", "This document is unavailable.")
+  if (!canDelete(access)) return failure("FORBIDDEN", "Only the owner can delete this document.")
+
   const { error } = await session.supabase.from("documents").delete().eq("id", parsed.data)
   if (error) return failure("VALIDATION", "The document could not be deleted.")
 

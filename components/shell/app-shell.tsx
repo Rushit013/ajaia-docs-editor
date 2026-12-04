@@ -11,9 +11,11 @@ import type { ProfileSummary } from "@/lib/types"
 
 export function AppShell({
   profile,
+  navigation,
   children,
 }: {
   profile: ProfileSummary
+  navigation?: React.ReactNode
   children: React.ReactNode
 }) {
   const router = useRouter()
@@ -36,18 +38,21 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-full bg-zinc-50 text-zinc-900">
+    <div className="min-h-full bg-[#FAFAFA] text-[#111827]">
       <div className="flex min-h-full flex-col md:flex-row">
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
-          <div className="px-4 py-5">
-            <p className="text-lg font-semibold tracking-tight">Ajaia</p>
+        <aside className="hidden min-h-screen w-64 shrink-0 flex-col border-r border-[#E5E7EB] bg-[#F4F4F5] md:flex">
+          <div className="flex items-center gap-2.5 px-4 py-5">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-[#18181B] text-sm font-semibold text-white">
+              A
+            </span>
+            <p className="text-base font-semibold tracking-tight">Ajaia</p>
           </div>
           <div className="flex flex-col gap-2 px-3">
-            <Button onClick={() => void onCreate()} disabled={creating}>
+            <Button className="w-full" onClick={() => void onCreate()} disabled={creating}>
               <Plus />
               {creating ? "Creating…" : "New document"}
             </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Button variant="ghost" className="w-full justify-start" onClick={() => setImportOpen(true)}>
               <FileUp />
               Import
             </Button>
@@ -57,23 +62,30 @@ export function AppShell({
               </p>
             ) : null}
           </div>
-          <div className="mt-auto border-t border-zinc-200 p-3">
+          {navigation ? <nav className="mt-6 flex flex-col gap-1 px-3">{navigation}</nav> : null}
+          <div className="mt-auto border-t border-[#E5E7EB] p-3">
             <AccountMenu profile={profile} />
           </div>
         </aside>
-        <div className="flex items-center justify-between gap-3 border-b border-zinc-200 bg-white px-4 py-3 md:hidden">
-          <p className="text-lg font-semibold tracking-tight">Ajaia</p>
+        <div className="flex items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-4 py-3 md:hidden">
+          <div className="flex items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-[#18181B] text-xs font-semibold text-white">
+              A
+            </span>
+            <p className="text-base font-semibold tracking-tight">Ajaia</p>
+          </div>
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => void onCreate()} disabled={creating}>
               <Plus />
               New
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+            <Button size="sm" variant="ghost" onClick={() => setImportOpen(true)}>
               Import
             </Button>
-            <AccountMenu profile={profile} />
+            <AccountMenu profile={profile} compact />
           </div>
         </div>
+        {navigation ? <div className="flex gap-1 overflow-x-auto border-b border-[#E5E7EB] bg-[#F4F4F5] px-3 py-2 md:hidden">{navigation}</div> : null}
         {createError ? (
           <p className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 md:hidden" role="alert">
             {createError}

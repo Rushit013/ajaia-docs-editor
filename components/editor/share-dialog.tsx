@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { Globe, Link2, Lock } from "lucide-react"
 import {
   listShares,
   revokeShare,
@@ -120,57 +121,81 @@ export function ShareDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="gap-5 rounded-2xl p-6 shadow-2xl sm:max-w-lg"
+        overlayClassName="bg-black/40 backdrop-blur-xs"
+      >
         <DialogHeader>
-          <DialogTitle>Share “{title}”</DialogTitle>
+          <DialogTitle className="pr-8 text-lg font-semibold text-[#111827]">Share “{title}”</DialogTitle>
           <DialogDescription>
-            {accessMode === "anyone_with_link" ? "Anyone with the link can open this document." : "Only people you add can open this document."}
+            {accessMode === "anyone_with_link"
+              ? "Anyone with the link can open this document."
+              : "Only people you add can open this document."}
           </DialogDescription>
         </DialogHeader>
         {canManageLink ? (
-          <div className="space-y-2 rounded-md border border-zinc-200 p-3">
-            <p className="text-sm font-medium">General access</p>
-            <Select
-              value={accessMode}
-              onValueChange={(next) => {
-                if (next !== "restricted" && next !== "anyone_with_link") return
-                setAccessMode(next)
-                void setLinkAccess({ documentId, linkAccess: next, linkPermission: linkRole }).then((result) => {
-                  if (!result.ok) {
-                    setError(result.error.message)
-                    return
-                  }
-                  if (result.data.token) {
-                    const url = `${window.location.origin}/s/${result.data.token}`
-                    setLink(url)
-                  }
-                  if (next === "restricted") setLink(null)
-                })
-              }}
-            >
-              <SelectTrigger className="w-full" aria-label="General access">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="restricted">Restricted</SelectItem>
-                <SelectItem value="anyone_with_link">Anyone with the link</SelectItem>
-              </SelectContent>
-            </Select>
-            {accessMode === "anyone_with_link" ? (
-              <PermissionSelect value={linkRole} onChange={(value) => {
-                setLinkRole(value)
-                void setLinkAccess({ documentId, linkAccess: "anyone_with_link", linkPermission: value })
-              }} />
-            ) : null}
+          <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+            <div className="flex items-start gap-2">
+              {accessMode === "anyone_with_link" ? (
+                <Globe className="mt-0.5 size-4 text-[#6B7280]" />
+              ) : (
+                <Lock className="mt-0.5 size-4 text-[#6B7280]" />
+              )}
+              <div>
+                <p className="text-sm font-medium text-[#111827]">General access</p>
+                <p className="text-xs text-[#6B7280]">
+                  {accessMode === "anyone_with_link"
+                    ? "People with the link get the role you choose."
+                    : "Only invited people can open this document."}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Select
+                value={accessMode}
+                onValueChange={(next) => {
+                  if (next !== "restricted" && next !== "anyone_with_link") return
+                  setAccessMode(next)
+                  void setLinkAccess({ documentId, linkAccess: next, linkPermission: linkRole }).then((result) => {
+                    if (!result.ok) {
+                      setError(result.error.message)
+                      return
+                    }
+                    if (result.data.token) {
+                      const url = `${window.location.origin}/s/${result.data.token}`
+                      setLink(url)
+                    }
+                    if (next === "restricted") setLink(null)
+                  })
+                }}
+              >
+                <SelectTrigger className="w-full bg-white" aria-label="General access">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="restricted">Restricted</SelectItem>
+                  <SelectItem value="anyone_with_link">Anyone with the link</SelectItem>
+                </SelectContent>
+              </Select>
+              {accessMode === "anyone_with_link" ? (
+                <PermissionSelect
+                  value={linkRole}
+                  onChange={(value) => {
+                    setLinkRole(value)
+                    void setLinkAccess({ documentId, linkAccess: "anyone_with_link", linkPermission: value })
+                  }}
+                />
+              ) : null}
+            </div>
             {link ? (
               <input
                 readOnly
                 aria-label="Share link"
                 value={link}
-                className="w-full rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-700"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white px-2 py-1.5 text-xs text-[#6B7280]"
               />
             ) : null}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -178,13 +203,14 @@ export function ShareDialog({
                 onClick={() => {
                   if (!link) return
                   void navigator.clipboard.writeText(link).then(
-                    () => setCopied("Link copied"),
+                    () => setCopied("Copied!"),
                     () => setCopied("Select the link above and copy it"),
                   )
                 }}
                 disabled={!link}
               >
-                Copy link
+                <Link2 />
+                {copied === "Copied!" ? "Copied!" : "Copy link"}
               </Button>
               <Button
                 type="button"
@@ -207,58 +233,58 @@ export function ShareDialog({
               </Button>
             </div>
             {!link && linkActive ? (
-              <p className="text-xs text-zinc-500">The current link still works. Reset it to copy a new URL.</p>
+              <p className="text-xs text-[#6B7280]">The current link still works. Reset it to copy a new URL.</p>
             ) : null}
-            {copied ? <p className="text-xs text-zinc-700">{copied}</p> : null}
-            <label className="flex items-center gap-2 text-sm text-zinc-600">
+            {copied && copied !== "Copied!" ? <p className="text-xs text-[#111827]">{copied}</p> : null}
+            <label className="flex items-start gap-2 text-sm text-[#111827]">
               <input
                 type="checkbox"
+                className="mt-1"
                 checked={editorsCanShare}
                 onChange={(event) => {
                   void setEditorsCanShare({ documentId, enabled: event.target.checked })
                 }}
               />
-              Editors can share
+              <span>
+                Editors can share
+                <span className="mt-0.5 block text-xs font-normal text-[#6B7280]">Editors can invite other people.</span>
+              </span>
             </label>
           </div>
         ) : null}
-        <form className="space-y-3" onSubmit={onShare}>
-          <div className="space-y-1.5">
-            <Label htmlFor="share-email">Email</Label>
-            <Input
-              id="share-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </div>
-          <div className="flex items-end gap-2">
-            <div className="space-y-1.5">
-              <Label>Permission</Label>
-              <PermissionSelect value={permission} onChange={setPermission} />
-            </div>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Sharing…" : "Share"}
-            </Button>
-          </div>
+        <form className="flex flex-col gap-2 sm:flex-row sm:items-center" onSubmit={onShare}>
+          <Label htmlFor="share-email" className="sr-only">
+            Email
+          </Label>
+          <Input
+            id="share-email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Email"
+            required
+            className="flex-1"
+          />
+          <PermissionSelect value={permission} onChange={setPermission} />
+          <Button type="submit" disabled={pending}>
+            {pending ? "Sharing…" : "Share"}
+          </Button>
         </form>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        <div className="space-y-2">
-          {loading ? <p className="text-sm text-zinc-500">Loading people…</p> : null}
-          {!loading && shares.length === 0 ? (
-            <p className="text-sm text-zinc-500">No one else has access.</p>
-          ) : null}
+        <div>
+          <p className="mb-2 text-sm font-medium text-[#111827]">People with access</p>
+          {loading ? <p className="text-sm text-[#6B7280]">Loading people…</p> : null}
+          {!loading && shares.length === 0 ? <p className="text-sm text-[#6B7280]">No one else has access.</p> : null}
           {shares.map((share) => (
-            <div key={share.id} className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2">
+            <div key={share.id} className="flex items-center gap-3 py-2">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#F4F4F5] text-xs font-semibold text-[#111827]">
+                {share.user.displayName.slice(0, 1).toUpperCase()}
+              </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{share.user.displayName}</p>
-                <p className="truncate text-xs text-zinc-500">{share.user.email}</p>
+                <p className="truncate text-sm font-medium text-[#111827]">{share.user.displayName}</p>
+                <p className="truncate text-xs text-[#6B7280]">{share.user.email}</p>
               </div>
-              <PermissionSelect
-                value={share.permission}
-                onChange={(value) => void onPermission(share, value)}
-              />
+              <PermissionSelect value={share.permission} onChange={(value) => void onPermission(share, value)} />
               <Button type="button" variant="ghost" size="sm" onClick={() => void onRemove(share)}>
                 Remove
               </Button>

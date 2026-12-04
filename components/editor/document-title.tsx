@@ -12,7 +12,7 @@ export function DocumentTitle({
   onBlur: () => void
 }) {
   if (!editable) {
-    return <h1 className="px-6 py-8 text-3xl font-semibold tracking-tight text-zinc-900 md:px-16">{title}</h1>
+    return <h1 className="mb-5 text-[32px] font-bold tracking-tight text-gray-900">{title}</h1>
   }
 
   return (
@@ -21,7 +21,7 @@ export function DocumentTitle({
       aria-label="Document title"
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
-      className="w-full bg-transparent px-6 py-8 text-3xl font-semibold tracking-tight text-zinc-900 outline-none placeholder:text-zinc-300 md:px-16"
+      className="mb-5 w-full border-0 bg-transparent text-[32px] font-bold tracking-tight text-gray-900 placeholder:text-gray-300 focus:outline-none"
       placeholder="Untitled document"
     />
   )
